@@ -294,10 +294,9 @@ Rejected:
 - **Syntax colouring.** It needs a highlighting package (a new dependency) or a
   hand-written tokenizer per language. Left out for now; the lines that start a symbol
   are marked instead, which the map can do for every language.
-- **Vector search in the search box.** It needs the embedding model loaded in the
-  server (slow start, more memory). Full-text search plus a name-contains pass is
-  instant and covers looking something up by name. Search by meaning stays in
-  `codeatlas search` and the agent.
+- **Vector search in the search box** (rejected at checkpoint 3: the model in the
+  server means a slower first search and more memory). Reversed on Dec 4; see "Search
+  by words and meaning" below.
 - **Reading a path as typed.** The path comes from the address bar. `file_page` only
   accepts a path that is a file of the snapshot, and `read_lines` resolves the path and
   refuses anything outside the checkout, so `../../secret.txt` is a 404.
@@ -588,6 +587,49 @@ Indexing `C:\code\demo` from the page:
     beside the old one. Nothing removes old snapshots for you.
   - Removing a snapshot leaves the clone on disk.
   - There is still no sign-in. The guards above assume one person at one machine.
+
+### Search by words and meaning, code before tests (Dec 4)
+
+Module: `web/searching.py` (`QueryEmbedder`, `find`, `code_first`, `is_test`). Tests:
+`tests/web/test_web_search.py` (8).
+
+**Why.** The box matched words only (BM25): recall@5 0.267 on the fixture's questions,
+against 0.733 for vectors alone (`eval/results/search_20261126.md`). On pallets/click,
+"parse a boolean flag value" listed six tests and no code: test names repeat the words of
+what they test, so they win on words. The owner chose hybrid search with code first
+(Dec 4).
+
+**How**, for "parse a boolean flag value" on click:
+
+1. `find` runs `HybridSearch` (the same class as `codeatlas search`): BM25 and the
+   vectors each give a ranked list of 50, fused by rank (`rrf`). No graph hop: it adds
+   the neighbours of a hit, which suits the agent's reading but not a list of answers.
+2. `pages.search` adds names that merely contain the text, as before.
+3. `code_first` moves tests after code, each keeping its order. A test is a TEST node or
+   anything in a test file by its language's convention (`repo/test_conventions.
+   classify`, the rule the repository layer already uses). A question that names tests
+   ("tests for boolean flags") keeps the order.
+4. The page says how it searched: "by its words and by meaning", or "by its words
+   only" when the snapshot has no vectors or no model could be loaded.
+
+Result on click: `Option.is_bool_flag`, `BoolParamType.str_to_bool`,
+`Option.value_from_envvar`. "where is the help page formatted" gives `Context.get_help`,
+`help_option.show_help`, `Command.format_help`.
+
+**One model, many threads.** `serve` passes `query_embedder`, which makes an embedding
+client *without* the vector cache: that cache holds a SQLite connection, and a request
+thread may only use a connection it opened. `QueryEmbedder` makes the client on the first
+search and keeps it (the model takes seconds to load), and embeds under a lock.
+
+**Measured** on the owner's laptop, click: first search 1.3 s (the model loads), then
+about 75 ms. Reading a snapshot's vectors costs about 8 µs each, so they are read per
+search (21 ms for click's 2,654, 37 ms for gson's 4,538) and not cached.
+
+**Known limits.** The fixture benchmark is 15 questions and fusion scored below vectors
+alone there (0.600 against 0.733); on click's questions the fused list looked right, but
+that is three questions read by eye, not a measurement. The model adds 165 MB of private memory
+to the server once the first search has run (measured Dec 4); a snapshot with 50,000 vectors would spend
+about 0.4 s per search reading them.
 
 ## Ask (checkpoint 6)
 

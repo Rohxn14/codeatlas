@@ -312,6 +312,16 @@ def _embedder(args: argparse.Namespace) -> Any:
     return EmbeddingClient.from_config(load_llm_config(args.config))
 
 
+def _query_embedder(args: argparse.Namespace) -> Any:
+    """The model the web app's search box embeds questions with: no vector cache, whose
+    SQLite connection could not be shared by the app's request threads."""
+    from codeatlas.llm.config import load_llm_config
+    from codeatlas.llm.embeddings import EmbeddingClient
+
+    config = load_llm_config(args.config)
+    return EmbeddingClient(config.embedding_model, None, config.embedding_batch_size)
+
+
 def _say_embedding(step: str, detail: str) -> None:
     """Embedding takes most of a minute on a mid-sized repository: say it has started."""
     if step == "embed" and not detail:  # the first call; the rest are its progress
@@ -662,7 +672,8 @@ def _run_serve(args: argparse.Namespace, config: Config) -> int:
         webbrowser.open(url)
     app = create_app(db_path, config, read_only=read_only,
                      hosts=sorted(_THIS_MACHINE) if local else None,
-                     embedder=lambda: _embedder(args))
+                     embedder=lambda: _embedder(args),
+                     query_embedder=lambda: _query_embedder(args))
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 

@@ -9,6 +9,9 @@
   <button class="button" type="submit">Search</button>
 </form>
 
+{% if q.strip() %}
+<p class="meta small found">{% if by_meaning %}Found by its words and by meaning. Code is listed before tests{% else %}Found by its words only: this repository has no vectors for search by meaning yet. Code is listed before tests{% endif %}, unless you ask about tests.</p>
+{% endif %}
 {% if hits %}
 {% if docs %}<h2>In the code <span class="count">{{ hits | length }}</span></h2>{% endif %}
 <ul class="results">

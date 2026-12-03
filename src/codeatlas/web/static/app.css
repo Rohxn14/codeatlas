@@ -53,6 +53,7 @@ pre {
   padding: 12px; overflow-x: auto;
 }
 .muted { color: var(--muted); }
+.found { margin: 10px 0 22px; }
 .small { font-size: 0.85rem; }
 h1 { font-size: 1.5rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; font-weight: 650; }
 h2 { font-size: 1rem; margin: 0 0 10px; font-weight: 650; }
