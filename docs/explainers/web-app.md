@@ -589,6 +589,28 @@ Indexing `C:\code\demo` from the page:
   - Removing a snapshot leaves the clone on disk.
   - There is still no sign-in. The guards above assume one person at one machine.
 
+### The map opens before search by meaning is ready (Dec 4)
+
+Building the vectors for search by meaning takes most of an index: 99 of 108 s for
+pallets/click, 121 of 132 s for google/gson (first time, on the owner's laptop). The map
+needs none of it. So `index_repository` takes `on_map_ready(report)`, called once the
+snapshot is stored and its report saved, before the first vector. The app passes a
+function that forgets any cached copy of the snapshot (so the link cannot show the copy
+from before an "Index again") and then calls the job's `ready(snapshot_id)`. The job
+keeps the id in `Job.map_id`, and while it is still running the progress page shows
+"The map is ready" with a link. The job's work function is therefore
+`(source, force, progress, ready)`.
+
+When the job ends, the snapshot is not forgotten a second time: vectors are not part of
+a cached snapshot, so that would only make the next page read it again.
+
+Measured through the running app, Dec 4: gson's map was ready at 11 s and opened in
+0.77 s while embedding went on; the job ended at 132 s. A commit already indexed never
+calls `on_map_ready` (nothing new was stored) and shows the finished page at once.
+Tests: `test_the_map_opens_while_search_by_meaning_is_still_being_prepared` (the
+embedder is held until the map page has been opened) and, in `tests/pipeline/
+test_index.py`, `test_the_map_is_announced_once_stored_and_before_any_vector`.
+
 ## Ask (checkpoint 6)
 
 Files: `web/asks.py` (questions on a background thread, the answer cut at its

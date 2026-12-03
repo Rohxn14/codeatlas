@@ -87,6 +87,8 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent-hover); 
 .notice, .callout { border-radius: var(--radius); padding: 10px 14px; margin: 14px 0 0; border: 1px solid transparent; }
 .notice { background: var(--warn-bg); color: var(--warn-ink); border-color: #33290f; }
 .callout { background: var(--accent-soft); border-color: #143263; }
+.callout.ready p { margin: 0 0 10px; }
+.callout.ready p:last-child { margin: 0; }
 .notice a { color: inherit; text-decoration: underline; }
 .tag {
   display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line-strong);

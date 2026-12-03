@@ -55,7 +55,8 @@ def finish(client: TestClient, job: str) -> str:
 def test_a_job_runs_and_reports_each_step_it_was_told() -> None:
     seen: list[str] = []
 
-    def work(source: str, force: bool, progress: Callable[[str, str], None]) -> dict[str, Any]:
+    def work(source: str, force: bool, progress: Callable[[str, str], None],
+             ready: Callable[[str], None]) -> dict[str, Any]:
         progress("parse", "3 of 9 files")
         seen.append(source)
         return {"snapshot": {"id": "demo@abc"}}
@@ -70,7 +71,8 @@ def test_a_job_runs_and_reports_each_step_it_was_told() -> None:
 
 
 def test_a_failing_job_keeps_its_message_and_the_step_it_stopped_at() -> None:
-    def work(source: str, force: bool, progress: Callable[[str, str], None]) -> dict[str, Any]:
+    def work(source: str, force: bool, progress: Callable[[str, str], None],
+             ready: Callable[[str], None]) -> dict[str, Any]:
         progress("intake", "")
         raise IntakeError("git clone failed: not found")
 
@@ -86,7 +88,8 @@ def test_jobs_run_one_at_a_time_and_the_same_source_is_not_queued_twice() -> Non
     running: list[str] = []
     most = [0]
 
-    def work(source: str, force: bool, progress: Callable[[str, str], None]) -> dict[str, Any]:
+    def work(source: str, force: bool, progress: Callable[[str, str], None],
+             ready: Callable[[str], None]) -> dict[str, Any]:
         running.append(source)
         most[0] = max(most[0], len(running))
         gate.wait(10)
@@ -251,6 +254,34 @@ class Embedder:
         return np.ones((len(texts), 2), dtype=np.float32)
 
 
+def test_the_map_opens_while_search_by_meaning_is_still_being_prepared(
+    make_repo: Callable[..., Path], tmp_path: Path,
+) -> None:
+    """Embedding took 99 of 108 s on pallets/click; the map should not wait for it."""
+    release, embedding = threading.Event(), threading.Event()
+
+    class Slow(Embedder):
+        def embed(self, texts: list[str]) -> np.ndarray:
+            embedding.set()
+            release.wait(10)
+            return super().embed(texts)
+
+    config = Config(data_dir=(tmp_path / "data").as_posix())
+    app = create_app(tmp_path / "data" / "codeatlas.db", config, embedder=Slow)
+    client = TestClient(app, follow_redirects=False)
+    repo = make_repo({"lib/util.py": "def helper():\n    pass\n"}, name="demo")
+    job = job_id(client.post("/index", data={"source": str(repo)}))
+    try:
+        assert embedding.wait(10)
+        page = client.get(f"/jobs/{job}").text
+        assert "The map is ready" in page and 'http-equiv="refresh"' in page
+        link = page.split("The map is ready", 1)[1].split('href="', 1)[1].split('"', 1)[0]
+        assert client.get(link).status_code == 200  # the map itself, mid-embedding
+    finally:
+        release.set()
+    last = finish(client, job)
+    assert "The map is ready" not in last and "Open the map" in last
+
 @pytest.mark.parametrize(("error", "shown"), [
     ("", "Search by meaning: "),
     ("no network", "Search by meaning is not ready: OSError: no network"),
@@ -289,7 +320,7 @@ def test_the_start_page_opens_a_repository_and_keeps_the_rest_behind_an_info_but
 
 
 def test_jobs_are_listed_in_the_order_started_even_within_one_clock_tick() -> None:
-    jobs = Jobs(lambda source, force, progress: {"source": source})
+    jobs = Jobs(lambda source, force, progress, ready: {"source": source})
     # Started within a fraction of one 15.6 ms step of Windows' clock.
     started = [jobs.start(f"https://github.com/o/r{n}").id for n in range(3)]
     for job_id in started:

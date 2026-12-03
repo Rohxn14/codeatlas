@@ -211,7 +211,8 @@ def create_app(
         with cache_lock:
             cache.pop(snapshot_slug(snapshot_id), None)
 
-    def run_index(source: str, force: bool, progress: Callable[[str, str], None]) -> dict:
+    def run_index(source: str, force: bool, progress: Callable[[str, str], None],
+                  ready: Callable[[str], None]) -> dict:
         """One index job. `reused` says the commit was already stored and nothing ran."""
         seen: set[str] = set()
 
@@ -219,12 +220,21 @@ def create_app(
             seen.add(step)
             progress(step, detail)
 
+        def map_ready(report: Any) -> None:
+            # Forget first: a page opened from the "map is ready" link must not be served
+            # the copy of this snapshot cached before it was indexed again.
+            forget(report.snapshot["id"])
+            ready(report.snapshot["id"])
+
         report = index_repository(source, config, db_path, force=force, progress=tell,
-                                  embedder=embedder() if embedder is not None else None)
+                                  embedder=embedder() if embedder is not None else None,
+                                  on_map_ready=map_ready)
         return {**report.to_dict(), "reused": "save" not in seen}
 
     def index_done(job: Job) -> None:
-        if job.report is not None:
+        # Already forgotten when the map was stored; vectors are not part of a cached
+        # snapshot, so forgetting again would only make the next page read it twice.
+        if job.report is not None and not job.map_id:
             forget(job.report["snapshot"]["id"])
 
     jobs = Jobs(run_index, index_done)

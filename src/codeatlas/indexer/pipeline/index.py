@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -77,6 +78,7 @@ def index_repository(
     force: bool = False,
     progress: Progress = no_progress,
     embedder: Embedder | None = None,
+    on_map_ready: Callable[[IndexReport], None] | None = None,
 ) -> IndexReport:
     """Index `source` into the database at `db_path`, or return the saved report.
 
@@ -84,6 +86,9 @@ def index_repository(
     after parsing, so a repeat still parses every file before the saved report is found.
     With an `embedder`, a new snapshot also gets the vectors vector search reads
     (`embed_snapshot`); tests and libraries pass none, so they never load a model.
+    `on_map_ready(report)` is called once a new snapshot is stored and its report saved,
+    before the vectors: the web app opens the map then, instead of after minutes of
+    embedding (99 s of 108 s for pallets/click, Dec 3).
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with GraphStore(db_path) as store:
@@ -99,6 +104,8 @@ def index_repository(
                                 progress=progress)
         report = build_report(store, built)
         _save_report(config, report)
+        if on_map_ready is not None:
+            on_map_ready(report)
         if embedder is not None:
             # After the save: embedding can take minutes, and stopping it half way must
             # not lose the report, which would make the next run rebuild everything.

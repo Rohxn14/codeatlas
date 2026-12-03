@@ -32,8 +32,9 @@ STEPS: tuple[tuple[str, str], ...] = (
 MAX_ACTIVE = 6  # one running and five waiting
 MAX_KEPT = 30
 
-# What a job runs: (source, force, progress) -> the index report as a dict.
-Work = Callable[[str, bool, Callable[[str, str], None]], dict[str, Any]]
+# What a job runs: (source, force, progress, ready) -> the index report as a dict. `ready`
+# is called with the snapshot id once the map is stored, before search by meaning.
+Work = Callable[[str, bool, Callable[[str, str], None], Callable[[str], None]], dict[str, Any]]
 
 
 class TooManyJobs(Exception):
@@ -52,6 +53,9 @@ class Job:
     detail: str = ""
     error: str = ""
     report: dict[str, Any] | None = None
+    # The snapshot whose map is stored and can be opened while the job still prepares
+    # search by meaning, which takes most of the time (99 of 108 s for pallets/click).
+    map_id: str = ""
     created: float = field(default_factory=time.monotonic)
     started: float | None = None
     finished: float | None = None
@@ -142,10 +146,13 @@ class Jobs:
         def progress(step: str, detail: str) -> None:
             job.step, job.detail = step, detail
 
+        def ready(snapshot_id: str) -> None:
+            job.map_id = snapshot_id
+
         with self._turn:
             job.state, job.started = "running", time.monotonic()
             try:
-                report = self._work(job.source, job.force, progress)
+                report = self._work(job.source, job.force, progress, ready)
             except Exception as exc:  # a job must end as "failed", never vanish
                 job.error = str(exc) or type(exc).__name__
                 job.finished = time.monotonic()
