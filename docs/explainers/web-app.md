@@ -73,14 +73,15 @@ One request for `/s/demo@abc123/coverage`, step by step:
 
 1. uvicorn receives the request and hands it to the FastAPI app made by `create_app`.
 2. FastAPI matches the route and runs `coverage()` on a worker thread. It calls
-   `get_loaded("demo@abc123")`, which looks in the cache first.
+   `get_loaded("demo@abc123")`, which asks the snapshot cache (`web/cache.py`) first.
 3. On the first visit `get_loaded` calls `open_store`, which opens a `GraphStore` on
    the database, and `find_snapshot(store, "demo@abc123")`. That turns every snapshot
    id in the database into its slug and compares. No match gives a 404 page.
 4. `load_snapshot` then reads the snapshot's nodes, edges, files and raw calls once,
    and the connection is closed. `coverage()` calls `build_overview` on them and keeps
-   the result. Both are kept in memory until the snapshot is indexed again or removed
-   through the app (checkpoint 5).
+   the result. Both stay in memory until the snapshot is indexed again or removed
+   through the app (checkpoint 5), or until the cache drops it to stay within its
+   budget (see "The snapshot cache" below).
 5. Jinja2 fills `coverage.html`. Autoescape is on: a repository named `<img src=x>`
    reaches the page as the text `&lt;img src=x&gt;`, never as a tag. Names, paths and
    docstrings come from repositories nobody here wrote, so they are untrusted.
@@ -121,9 +122,10 @@ starts even when there is no database yet, so the first index can be made from t
   `serve` command.
 - Measured on Nov 15, 2026, on this repository's own index (619 files, 12,493 edges):
   first overview 0.55 s, repeat visits under 0.01 s (cached).
-- Not measured: a large repository. `build_overview` reads every node and edge of the
-  snapshot into memory once; on django or TypeScript that will take seconds and
-  hundreds of megabytes (product plan B4).
+- A large repository: `load_snapshot` reads every node and edge of the snapshot into
+  memory once. Measured Dec 3: cli (11,285 nodes, 81,365 edges) loads in 2.7 s and holds
+  about 100 MB. The snapshot cache bounds the total (D-65); one snapshot is still held
+  whole (product plan B4 is the fix for that).
 - Known limits:
   - The cache is cleared only by the app's own indexing and removing. After
     `codeatlas index --force` in a terminal on the same commit, restart the server.
@@ -756,3 +758,48 @@ error and no policy violation.
 - New dependency: `markdown-it-py` in the `web` extra (D-61, the owner's choice).
 - Known limits: each question is answered on its own, so a follow-up does not know the question
   before it; Stop does not cut a wait for a rate limit short.
+
+## The snapshot cache (Dec 3, D-65)
+
+Module: `web/cache.py`, class `SnapshotCache`. Tests: `tests/web/test_web_cache.py` (9).
+
+**What.** The snapshots the pages read from memory, kept within a budget counted in
+edges (`[web] cache_edges` in `codeatlas.toml`, default 300,000). Past the budget the
+snapshot used least recently is dropped; its next visit reads it again from the store.
+
+**Why.** Until Dec 3 the app kept every snapshot it had opened for the life of the
+server, in a plain dictionary behind one lock. Two problems, both measured:
+
+- Memory only grew. cli held about 100 MB, and 160 MB once the impact page had built its
+  graph. A server that showed ten such repositories would need well over a gigabyte.
+- The one lock was held while a snapshot loaded, so every page of every other repository
+  waited too: 2.7 s behind cli.
+
+Why edges, not "the last N snapshots" (the owner's choice): snapshots differ a thousand
+times in size (itsdangerous 951 edges, cli 81,365), so a count of snapshots says little
+about memory. Memory measured with `tracemalloc` was about 1.2 KB per edge on all three
+local snapshots, and the edge count is known for free.
+
+**How**, with a budget of 100 and three snapshots of 40 edges each:
+
+1. `get("a")`: not cached. The cache takes a lock for `a` only, then calls the loader
+   with no shared lock held, so a request for another snapshot goes ahead meanwhile.
+   A second request for `a` waits on `a`'s lock and then finds it loaded: one load.
+2. `get("b")`: 80 edges, within the budget.
+3. `get("a")` again: found; `move_to_end` marks it as the newest use.
+4. `get("c")`: 120 > 100, so the oldest use, `b`, is dropped. Left: `a`, `c`.
+5. The impact page builds `c`'s graph, which makes `c` heavier; it calls `cache.trim()`,
+   which drops older snapshots until the budget holds again.
+
+Two rules at the edges: the snapshot just asked for is never dropped (a snapshot larger
+than the whole budget is served, alone), and a load that fails (a made-up address)
+leaves nothing behind, or every address a crawler tried would stay in memory.
+
+**Where it was checked.** On the owner's database with a budget of 100,000 edges:
+cli 4.2 s (first load), logfire 2.1 s (cli dropped: 122,437 edges is over the budget),
+itsdangerous 0.05 s, logfire again 0.01 s (cached), cli again 2.1 s (read again).
+
+**Known limits.** The weight is an estimate: a snapshot with long docstrings or many raw
+calls costs more per edge. The coverage overview kept on a snapshot is dropped with it
+and rebuilt on the next visit. One snapshot is still read whole; B4 (query the store per
+page) would remove that.
