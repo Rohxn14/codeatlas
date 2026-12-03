@@ -1,18 +1,49 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
-{% block title %}CodeAtlas{% endblock %}
+{% block title %}CodeAtlas: an honest map of any repository{% endblock %}
 {% block alone %}
 <main class="start">
   <a class="brand" href="/">{{ icons.logo() }}CodeAtlas</a>
+
+  <header class="hero">
+    <h1>An honest map of any repository</h1>
+    <p class="lede">Files, symbols, calls, tests and change history, drawn from the code itself.
+      Every connection says how it was found and how sure it is, and you can see what a change could break.</p>
+  </header>
+
   {% if not read_only %}
   <form method="post" action="/index" class="index-form" aria-label="Index a repository">
     <input type="text" name="source" value="{{ typed }}" required spellcheck="false" autocomplete="off"
-           placeholder="GitHub address or folder" aria-label="GitHub address or folder"
+           placeholder="https://github.com/owner/repo, or a folder" aria-label="Repository address or folder"
            title="A public address on github.com, gitlab.com, bitbucket.org or codeberg.org (add @branch or @tag to choose one), or a folder on this machine">
     <button class="button" type="submit">Index</button>
   </form>
   {% if error %}<p class="notice">{{ error }}</p>{% endif %}
+  <div class="examples">
+    <span class="muted">Try</span>
+    {% for label, language, url in examples %}
+    <form method="post" action="/index">
+      <input type="hidden" name="source" value="{{ url }}">
+      <button class="chip" type="submit" title="Index {{ url }}">{{ label }} <span class="muted">{{ language }}</span></button>
+    </form>
+    {% endfor %}
+  </div>
   {% endif %}
+
+  <ul class="points">
+    <li>
+      <strong>A map you can check</strong>
+      <span>Each arrow is certain, likely or a guess, with the rule that found it. Nothing is drawn by a model.</span>
+    </li>
+    <li>
+      <strong>What a change could break</strong>
+      <span>Pick a commit, a file or a function: see the code that depends on it and the tests worth running.</span>
+    </li>
+    <li>
+      <strong>Nothing hidden</strong>
+      <span>Files that could not be read deeply are still on the map, with the reason, and the coverage page counts them.</span>
+    </li>
+  </ul>
 
   {% if jobs %}
   <h2>Indexing</h2>
@@ -28,25 +59,37 @@
   </ul>
   {% endif %}
 
-  <h2>Repositories</h2>
+  <h2>Repositories{% if rows %} <span class="count">{{ rows | length }}</span>{% endif %}</h2>
   {% if rows %}
-  <ul class="repos">
+  <ul class="cards">
     {% for row in rows %}
     {% set s = row.s %}
-    <li>
-      <a class="repo-row" href="/s/{{ s.id | slug }}/">
-        <span class="name">{{ s.repo }}</span>
-        <span class="source">{{ s.source }}</span>
+    {% set n = loop.index %}
+    <li class="repo-card">
+      <a class="card-link" href="/s/{{ s.id | slug }}/">
+        <span class="name">{{ row.name }}</span>
+        <span class="where">{{ row.where }} · <code>{{ s.commit_sha[:7] }}</code> · {{ s.indexed_at[:10] }}</span>
+        {% if row.tiers %}
+        <span class="meter mini" role="img" aria-label="Files by tier: {% for t in row.tiers %}{{ t.name }} {{ t.count }}{% if not loop.last %}, {% endif %}{% endfor %}">
+          {% for t in row.tiers %}<span class="seg seg-{{ t.name }}" style="flex-grow: {{ t.count }}" title="{{ t.name }}: {{ t.count | thousands }} files"></span>{% endfor %}
+        </span>
+        {% endif %}
+        <span class="facts">
+          {% if row.files is not none %}<span><strong>{{ row.files | thousands }}</strong> files</span>{% endif %}
+          {% if row.edges is not none %}<span><strong>{{ row.edges | thousands }}</strong> connections</span>{% endif %}
+          {% if row.language_count %}<span><strong>{{ row.language_count }}</strong> language{{ "" if row.language_count == 1 else "s" }}</span>{% endif %}
+        </span>
+        {% if row.languages %}<span class="langs">{% for language in row.languages %}<span class="tag">{{ language }}</span>{% endfor %}</span>{% endif %}
       </a>
-      {% set n = loop.index %}
-      <button class="repo-info" type="button" popovertarget="repo-{{ n }}" title="Details" aria-label="Details of {{ s.repo }}">{{ icons.icon("info") }}</button>
-      {% call icons.popup("repo-" ~ n, s.repo) %}
-        <h3>{{ s.repo }}</h3>
+      <button class="repo-info" type="button" popovertarget="repo-{{ n }}" title="Details" aria-label="Details of {{ row.name }}">{{ icons.icon("info") }}</button>
+      {% call icons.popup("repo-" ~ n, row.name) %}
+        <h3>{{ row.name }}</h3>
         <dl>
           <dt>Commit</dt><dd><code>{{ s.commit_sha[:12] }}</code></dd>
           <dt>Indexed</dt><dd>{{ s.indexed_at[:16] | replace("T", " ") }}</dd>
           <dt>Files</dt><dd>{% if row.files is not none %}{{ row.files | thousands }}{% else %}–{% endif %}</dd>
         </dl>
+        <p class="source-line">{{ s.source }}</p>
         <div class="do">
           <a class="button" href="/s/{{ s.id | slug }}/">Open</a>
           {% if not read_only %}
@@ -59,8 +102,8 @@
           {% endif %}
         </div>
         {% if not read_only %}
-        {% call icons.popup("remove-" ~ n, "Remove " ~ s.repo, closes="repo-" ~ n) %}
-          <h3>Remove {{ s.repo }}?</h3>
+        {% call icons.popup("remove-" ~ n, "Remove " ~ row.name, closes="repo-" ~ n) %}
+          <h3>Remove {{ row.name }}?</h3>
           <p>Its map is deleted. {% if row.is_url %}The clone stays on disk.{% else %}Your folder is not touched.{% endif %} Index it again to get the map back.</p>
           <div class="do">
             <button class="button quiet" type="button" popovertarget="remove-{{ n }}" popovertargetaction="hide">Keep it</button>
@@ -76,7 +119,7 @@
   </ul>
   {% else %}
   <p class="muted">Nothing is indexed yet.{% if read_only %} Run
-    <code>codeatlas index https://github.com/pallets/itsdangerous</code>{% endif %}</p>
+    <code>codeatlas index https://github.com/pallets/itsdangerous</code>{% else %} Paste an address above, or try one of the examples.{% endif %}</p>
   {% endif %}
 </main>
 {% endblock %}

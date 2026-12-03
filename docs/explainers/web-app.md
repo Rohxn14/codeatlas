@@ -803,3 +803,41 @@ itsdangerous 0.05 s, logfire again 0.01 s (cached), cli again 2.1 s (read again)
 calls costs more per edge. The coverage overview kept on a snapshot is dropped with it
 and rebuilt on the next visit. One snapshot is still read whole; B4 (query the store per
 page) would remove that.
+
+## The start page (Dec 3)
+
+Module: `web/home.py` (`repo_card`, `display_name`, `EXAMPLES`), template `snapshots.html`.
+Tests: `tests/web/test_web_home.py` (6), plus the escaping test in `test_web_app.py`,
+which renders this page with a repository named `b<img src=x>`.
+
+**What.** A pitch in one line and one sentence, the index form, three example
+repositories to index with one click, three short points on what makes the map different,
+and one card per stored snapshot: `owner/repo`, host, commit, date, a thin bar of files
+by tier (the same colours as the coverage page), files, connections, languages, and the
+three main code languages.
+
+**Why.** The page was a form and a list of names and URLs, which tells a newcomer
+nothing about what CodeAtlas does or about each repository. The owner chose the landing
+page from four UI options (Dec 3).
+
+**How**, for the card of `https://gitlab.com/gitlab-org/cli`:
+
+1. `display_name` reads the source URL with `parse_repo_url`: `gitlab-org/cli` on
+   `gitlab.com`. The snapshot id holds only the name (`cli@fbc1dae20221`), so without
+   this two repositories called `cli` would look the same.
+2. `repo_card` reads the saved index report (one small JSON file), never the store, so
+   the page stays fast with many large snapshots. `by_language` is sorted code first,
+   then by file count: `go`, `bash`, `javascript`, ahead of `markdown` with more files.
+3. `by_tier` gives the bar: structural 1,245, text 604, deep 4. A tier with no files
+   gets no segment.
+4. Without a saved report (indexed by an older version), the card shows only the name
+   and date.
+
+The examples are small forms that post the URL to `/index`, so they work without a
+script. They are click (2.9 s to index in the suite), cobra (1.1 s) and gson (3.6 s), each
+with under 40% of calls left without an edge. In read-only mode neither the form nor the
+examples are shown.
+
+**Known limits.** The points promise what the code does today; if the public mode
+(D-66) is built, the "or a folder" in the placeholder must go. Checked in Edge at 1,440
+and 496 pixels (the narrowest headless Edge draws).

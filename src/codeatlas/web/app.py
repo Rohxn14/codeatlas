@@ -58,6 +58,7 @@ from codeatlas.web.changes import (
 from codeatlas.web.confidence import MEANING
 from codeatlas.web.data import Loaded, load_snapshot
 from codeatlas.web.diagram import arrow_edges, build_diagram, crumbs
+from codeatlas.web.home import EXAMPLES, repo_card
 from codeatlas.web.impact_page import impact_view
 from codeatlas.web.jobs import Job, Jobs, TooManyJobs
 from codeatlas.web.markdown import render_answer
@@ -303,12 +304,12 @@ def create_app(
                 snapshots = store.snapshots()
             for snapshot in snapshots:
                 saved = load_report(config, snapshot.id)
-                rows.append({"s": snapshot, "files": saved.files["total"] if saved else None,
-                             "is_url": looks_like_url(snapshot.source)})
+                rows.append(repo_card(snapshot, saved.to_dict() if saved else None))
         shown = [job for job in jobs.recent() if job.state != "done"][:5]
         return templates.TemplateResponse(
             request, "snapshots.html",
-            {"rows": rows, "jobs": shown, "error": error, "typed": typed},
+            {"rows": rows, "jobs": shown, "error": error, "typed": typed,
+             "examples": EXAMPLES},
             status_code=400 if error else 200,
         )
 
