@@ -170,6 +170,30 @@ def test_stopping_half_way_through_embedding_keeps_the_report(
     assert "save" not in steps and again.embeddings == {}
 
 
+def test_the_map_is_announced_once_stored_and_before_any_vector(
+    repo: Path, config: Config, tmp_path: Path,
+) -> None:
+    """The web app opens the map on this signal, so it must come after the report is saved
+    (the map page reads it) and before embedding, which is most of the time."""
+    db = tmp_path / "data" / "codeatlas.db"
+    events: list[str] = []
+
+    class Recording(FakeEmbedder):
+        def embed(self, texts: list[str]) -> np.ndarray:
+            events.append("embed")
+            return super().embed(texts)
+
+    def ready(report) -> None:
+        saved = load_report(config, report.snapshot["id"])
+        events.append("ready" if saved is not None else "ready before the report")
+
+    index_repository(str(repo), config, db, embedder=Recording(), on_map_ready=ready)
+    assert events[0] == "ready" and events.count("ready") == 1 and "embed" in events
+    # An already-indexed commit stores nothing new, so nothing is announced.
+    events.clear()
+    index_repository(str(repo), config, db, embedder=Recording(), on_map_ready=ready)
+    assert events == []
+
 def test_a_report_saved_before_embeddings_existed_still_loads(
     repo: Path, config: Config, tmp_path: Path,
 ) -> None:

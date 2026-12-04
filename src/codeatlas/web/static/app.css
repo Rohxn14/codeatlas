@@ -88,6 +88,8 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent-hover); 
 .notice, .callout { border-radius: var(--radius); padding: 10px 14px; margin: 14px 0 0; border: 1px solid transparent; }
 .notice { background: var(--warn-bg); color: var(--warn-ink); border-color: #33290f; }
 .callout { background: var(--accent-soft); border-color: #143263; }
+.callout.ready p { margin: 0 0 10px; }
+.callout.ready p:last-child { margin: 0; }
 .notice a { color: inherit; text-decoration: underline; }
 .tag {
   display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line-strong);
@@ -105,7 +107,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent-hover); 
 
 /* Start page */
 
-.start { max-width: 760px; margin: 0 auto; padding: 72px var(--gutter) 64px; }
+.start { max-width: 920px; margin: 0 auto; padding: 72px var(--gutter) 64px; }
 .start .brand { font-size: 1.5rem; margin-bottom: 28px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); }
 .brand:hover { text-decoration: none; }
@@ -114,16 +116,10 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent-hover); 
 .index-form input { flex: 1; height: 44px; font-family: var(--mono); font-size: 0.9rem; }
 .index-form .button { min-height: 44px; padding: 0 22px; }
 .start h2 { margin: 44px 0 8px; color: var(--muted); font-size: 0.85rem; font-weight: 500; }
-.repos, .joblist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.repos > li, .joblist > li { display: flex; align-items: stretch; background: var(--surface); }
-.repos > li + li, .joblist > li + li { border-top: 1px solid var(--line); }
+.joblist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.joblist > li { display: flex; align-items: stretch; background: var(--surface); }
+.joblist > li + li { border-top: 1px solid var(--line); }
 .joblist > li { padding: 12px 18px; gap: 8px; align-items: center; justify-content: space-between; }
-.repo-row {
-  flex: 1; min-width: 0; padding: 13px 8px 13px 18px; color: var(--ink);
-}
-.repo-row:hover { background: var(--raised); text-decoration: none; }
-.repo-row .name { display: block; font-weight: 600; }
-.repo-row .source { display: block; color: var(--muted); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repo-info { display: flex; align-items: center; padding: 0 18px; color: var(--muted); background: none; border: 0; cursor: pointer; }
 .repo-info:hover { color: var(--accent-hover); background: var(--raised); }
 
@@ -384,6 +380,44 @@ td.indent { padding-left: 28px; font-family: var(--mono); font-size: 0.92em; ove
 .steps .mark { width: 1.2em; }
 .steps .muted { margin-left: auto; font-weight: 400; }
 
+/* Start page: the pitch, the examples, the three points and the repository cards */
+
+.hero { margin: 0 0 24px; }
+.hero h1 { font-size: 2rem; letter-spacing: -0.01em; }
+.lede { margin: 10px 0 0; max-width: 62ch; color: var(--muted); font-size: 1.05rem; }
+.examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.88rem; }
+.examples form { margin: 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px;
+  font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: 999px; cursor: pointer;
+}
+.chip:hover { border-color: var(--accent-hover); background: var(--raised); }
+.points {
+  list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+  margin: 36px 0 0; padding: 0;
+}
+.points li { padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.points strong { display: block; margin-bottom: 4px; }
+.points span { color: var(--muted); font-size: 0.88rem; }
+.cards { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; }
+.repo-card {
+  position: relative; display: flex; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px;
+}
+.repo-card:hover { border-color: var(--line-strong); }
+.card-link { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 16px 8px 16px 18px; color: var(--ink); }
+.card-link:hover { text-decoration: none; }
+.card-link:hover .name { color: var(--accent-text); }
+.card-link .name { font-weight: 650; font-size: 1.02rem; overflow-wrap: anywhere; }
+.card-link .where { color: var(--muted); font-size: 0.82rem; margin-top: -6px; }
+.meter.mini { height: 6px; border-radius: 3px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 0.85rem; }
+.facts strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.langs .tag + .tag { margin-left: 4px; }
+.repo-card .repo-info { align-items: flex-start; padding: 16px 14px; border-radius: 0 12px 12px 0; }
+.popup .source-line { font-family: var(--mono); font-size: 0.8rem; overflow-wrap: anywhere; margin: 14px 0 0; }
+
 /* Narrow screens: the navigation becomes a row, the chat covers the page */
 
 @media (max-width: 980px) {
@@ -396,6 +430,10 @@ td.indent { padding-left: 28px; font-family: var(--mono); font-size: 0.92em; ove
   .bar { padding: 10px 16px; }
   main { padding: 20px 16px 56px; }
   .chat { position: fixed; inset: 0; z-index: 20; height: auto; border: 0; }
+}
+@media (max-width: 760px) {
+  .points, .cards { grid-template-columns: 1fr; }
+  .hero h1 { font-size: 1.6rem; }
 }
 @media (max-width: 600px) {
   .diagram { max-width: none; }
