@@ -277,7 +277,7 @@ def test_the_start_page_opens_a_repository_and_keeps_the_rest_behind_an_info_but
     page = client.get("/").text
     with GraphStore(db_path) as store:
         base = f"/s/{snapshot_slug(store.snapshots()[0].id)}/"
-    assert f'<a class="repo-row" href="{base}">' in page  # the row opens the repository
+    assert f'<a class="card-link" href="{base}">' in page  # the card opens the repository
     assert 'class="repo-info" type="button" popovertarget="repo-1"' in page
     # A click outside a popup hides it and reaches nothing underneath: the popover fills the
     # window, and the area around its box is a button that hides it (Nov 25).
