@@ -13,6 +13,7 @@ from typing import Any
 
 from codeatlas.agent.history import Exchange, with_history
 from codeatlas.agent.leads import leads_text, look_up
+from codeatlas.agent.outline import flow_outline, outline_text
 from codeatlas.agent.prompts import system_prompt
 from codeatlas.agent.quotes import QuoteCheck, check_quotes
 from codeatlas.agent.tools import ToolSet
@@ -224,15 +225,21 @@ def ask(
     history = list(history)
     # The symbols the question names, or failing that an earlier question, found before step 1.
     leads = look_up(question, tools, [e.question for e in history])
+    # For a question about how something works, the flow around it, from the call graph.
+    outline = flow_outline(question, tools, leads)
     messages = [
         Message("system", system_prompt(store, snapshot, tools.specs)),
-        Message("user", with_history(question + leads_text(leads), history)),
+        Message("user", with_history(question + leads_text(leads) + outline_text(outline),
+                                     history)),
     ]
     first: dict[str, Any] = {"question": question}  # what step 1's record also holds
     if history:
         first["history"] = [{"question": e.question, "answer": e.answer} for e in history]
     if leads:
         first["leads"] = [_lead_record(lead) for lead in leads]
+    if outline:
+        first["outline"] = {"entry": outline["entry"], "up": [k for k, _ in outline["up"]],
+                            "calls": [k for k, *_ in outline["calls"]]}
     answer = Answer(text="")
     log: list[dict[str, Any]] = []
     try:
