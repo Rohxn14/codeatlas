@@ -53,7 +53,7 @@ Define one constant:
 | external key | `::external:{name}` | `::external:requests.get` | something outside the repository; resolvers point edges at it and the pipeline creates its EXTERNAL node (D-19) |
 | citation | `{repo}@{sha[:12]}:{path}:{line}` | `polyglot_app@3f2a9c1e5b7d:backend/users.py:42` | answers the agent gives |
 
-**Qualname**: the dotted path inside the file. A method is `Class.method`; a nested function is `outer.inner`. A TypeScript test is its `describe` and `it`/`test` names joined with ` > `, for example `UserApi > fetches a user`. A `#` right after a `.` is part of a name (a TypeScript private member, `A.#secret`); a `#` that follows a name starts the duplicate-name suffix (`Square.label#98f3`) (D-16).
+**Qualname**: the dotted path inside the file. A method is `Class.method`; a nested function is `outer.inner`. A TypeScript test is its `describe` and `it`/`test` names joined with ` > `, for example `UserApi > fetches a user`. An empty name is replaced by its line: `(unnamed test at line 9)`, `(unnamed suite at line 3)` (D-70). A `#` right after a `.` is part of a name (a TypeScript private member, `A.#secret`); a `#` that follows a name starts the duplicate-name suffix (`Square.label#98f3`) (D-16).
 
 **Why both key and id**: the key survives a new commit, so the impact engine and the evaluation compare symbols across snapshots by key. The id is unique in the store.
 
