@@ -539,6 +539,12 @@ Terms:
   3. *Read-only when it is not this machine.* `codeatlas serve --host 0.0.0.0` lets
      other machines reach the app, so it switches to read-only by itself.
      `--read-only` does the same on purpose.
+  4. *A read-only app keeps this machine private* (Dec 4, D-67). Others look at it, so it
+     lists and serves only repositories indexed from a public address (`visible` in
+     `app.py`, checked before a snapshot is loaded): a folder's path names its owner
+     (`C:/Users/...`) and its code may be unpublished. The impact page leaves out "What I
+     am changing now" and refuses `change=worktree` with 403: on a server those would be
+     the server's own uncommitted edits.
 
 ### How
 

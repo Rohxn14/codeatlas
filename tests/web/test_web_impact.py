@@ -228,3 +228,32 @@ def test_text_from_a_diff_is_shown_as_text(http: tuple[TestClient, str]) -> None
     page = client.post(url, data={"diff": nasty})
     assert page.status_code == 200
     assert "<script>x" not in page.text and "&lt;script&gt;" in page.text
+
+
+# A read-only app is one other people look at (Dec 4).
+
+
+def test_a_read_only_app_keeps_folders_of_this_machine_private(site: Site) -> None:
+    db_path, config, snapshot, _ = site
+    slug = snapshot_slug(snapshot.id)
+    writable = TestClient(create_app(db_path, config))
+    assert f"/s/{slug}/" in writable.get("/").text
+    public = TestClient(create_app(db_path, config, read_only=True))
+    home = public.get("/").text
+    assert f"/s/{slug}/" not in home and snapshot.source not in home  # no path that names anyone
+    for page in ("", "coverage", "impact", "file?path=lib/util.py"):
+        assert public.get(f"/s/{slug}/{page}").status_code == 404
+
+
+def test_a_read_only_app_never_shows_the_servers_uncommitted_changes(site: Site) -> None:
+    import sqlite3
+
+    db_path, config, snapshot, _ = site
+    with sqlite3.connect(db_path) as db:  # as if it had been indexed from a public address
+        db.execute("UPDATE snapshots SET source = ?", ("https://github.com/someone/demo",))
+    public = TestClient(create_app(db_path, config, read_only=True))
+    base = f"/s/{snapshot_slug(snapshot.id)}/impact"
+    assert f"/s/{snapshot_slug(snapshot.id)}/" in public.get("/").text
+    page = public.get(base)
+    assert page.status_code == 200 and "uncommitted" not in page.text
+    assert public.get(f"{base}?change=worktree").status_code == 403
