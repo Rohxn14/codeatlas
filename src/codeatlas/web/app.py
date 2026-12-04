@@ -297,8 +297,20 @@ def create_app(
             raise HTTPException(503, f"no database at {db_path}: run `codeatlas index` first")
         return GraphStore(db_path)
 
+    def visible(snapshot: Snapshot) -> bool:
+        """Whether a visitor may see this snapshot. A read-only app is one others look at, so
+        a folder of this machine stays out of it: its path names the person and its code may
+        be unpublished. Only snapshots of a public address are shown there (Dec 4)."""
+        return not read_only or looks_like_url(snapshot.source)
+
     def get_loaded(slug: str) -> Loaded:
-        """The snapshot a page is about, read on first use (`SnapshotCache.get`)."""
+        """The snapshot a page is about, read on first use (`SnapshotCache.get`). A snapshot
+        a visitor may not see is a 404, checked before anything is loaded."""
+        if read_only:
+            with open_store() as store:
+                snapshot = find_snapshot(store, slug)
+            if snapshot is not None and not visible(snapshot):
+                raise HTTPException(404, f"no snapshot {slug!r}")
         return cache.get(slug)
 
     def page(request: Request, name: str, loaded: Loaded, tab: str, **values: Any) -> Any:
@@ -318,6 +330,8 @@ def create_app(
             with open_store() as store:
                 snapshots = store.snapshots()
             for snapshot in snapshots:
+                if not visible(snapshot):
+                    continue
                 saved = load_report(config, snapshot.id)
                 rows.append(repo_card(snapshot, saved.to_dict() if saved else None))
         shown = [job for job in jobs.recent() if job.state != "done"][:5]
@@ -470,7 +484,7 @@ def create_app(
         values: dict[str, Any] = {"chosen": chosen, "error": error, "v": None}
         if chosen is None:
             values.update(commits=recent_commits(root, loaded.snapshot),
-                          worktree=at_snapshot(root, loaded.snapshot),
+                          worktree=not read_only and at_snapshot(root, loaded.snapshot),
                           has_checkout=root is not None)
         else:
             with open_store() as store:
@@ -498,6 +512,8 @@ def create_app(
             if commit:
                 chosen = commit_changes(root, loaded.snapshot, commit)
             elif change == "worktree":
+                if read_only:  # the server's own edits are not a visitor's to see
+                    raise HTTPException(403, "this copy of CodeAtlas is read-only")
                 chosen = worktree_changes(root, loaded.snapshot)
             elif symbol:
                 node = loaded.by_key.get(symbol)

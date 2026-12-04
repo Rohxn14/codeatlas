@@ -218,6 +218,10 @@ def test_read_only_app_has_no_form_and_refuses_changes(
 ) -> None:
     _, db_path, config, repo = setup
     sid = index_repository(str(repo), config, db_path).snapshot["id"]
+    import sqlite3
+
+    with sqlite3.connect(db_path) as db:  # a read-only app shows only public repositories
+        db.execute("UPDATE snapshots SET source = ?", ("https://github.com/someone/demo",))
     client = TestClient(create_app(db_path, config, read_only=True), follow_redirects=False)
     start = client.get("/")
     assert "Index a repository" not in start.text and "Remove" not in start.text

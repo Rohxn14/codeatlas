@@ -33,6 +33,7 @@
 {% if error %}<p class="notice">{{ error }}</p>{% endif %}
 
 <section class="two">
+{% if not read_only %}
 <div class="card">
   <h2>What I am changing now</h2>
   {% if worktree %}
@@ -43,6 +44,7 @@
   <p class="muted">Not available: the indexed checkout is no longer on disk.</p>
   {% endif %}
 </div>
+{% endif %}
 <div class="card">
   <h2>What I plan to change</h2>
   <p class="muted">Open a file or function from the map or the search, then “What could a change here break?”.</p>

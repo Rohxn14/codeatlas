@@ -175,6 +175,7 @@ def test_without_a_key_the_page_says_how_to_set_one(
 def test_a_read_only_app_has_no_ask_tab_and_refuses_questions(
     indexed: tuple[Path, Config, str],
 ) -> None:
+    from_a_public_address(indexed[0])
     client, base = app_with(indexed, read_only=True)
     assert f'href="{base}/ask"' not in client.get(f"{base}/").text
     assert client.get(f"{base}/ask").status_code == 403
@@ -261,6 +262,7 @@ def test_the_chat_shows_why_a_question_was_not_started(indexed: tuple[Path, Conf
     other = client.post(f"{base}/chat", data={"question": "hello"},
                         headers={"origin": "https://evil.example"})
     assert other.status_code == 403
+    from_a_public_address(indexed[0])
     read_only, base = app_with(indexed, read_only=True)
     assert read_only.get(f"{base}/chat").status_code == 403
     assert 'id="chat"' not in read_only.get(f"{base}/").text
@@ -368,3 +370,12 @@ def test_the_chat_lists_questions_in_the_order_asked_even_within_one_clock_tick(
     for qid in asked:
         questions.wait(qid)
     assert [q.id for q in questions.recent("a@1")] == asked[::-1]
+
+
+def from_a_public_address(db_path: Path) -> None:
+    """Relabel the indexed folder as a public repository: a read-only app hides folders of
+    its own machine, and these tests are about what it refuses for the ones it shows."""
+    import sqlite3
+
+    with sqlite3.connect(db_path) as db:
+        db.execute("UPDATE snapshots SET source = ?", ("https://github.com/someone/demo",))
