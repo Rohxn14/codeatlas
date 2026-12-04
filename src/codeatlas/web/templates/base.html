@@ -25,13 +25,19 @@
     <a class="all" href="/">{{ icons.icon("all") }}All repositories</a>
   </aside>
   <div class="page">
+    {# The search page has its own, larger box: a second one in the bar only repeated it. #}
+    {% set bar_search = tab != "search" %}
+    {% if bar_search or not read_only %}
     <header class="bar">
+      {% if bar_search %}
       <form class="search" action="{{ home }}/search" role="search">
         {{ icons.icon("search") }}
         <input type="search" name="q" value="{{ q | default("") }}" placeholder="Search" aria-label="Search symbols, files and text">
       </form>
+      {% endif %}
       {% if not read_only %}<a class="button ask-open" href="{{ home }}/ask" data-chat-open>{{ icons.icon("ask") }}Ask</a>{% endif %}
     </header>
+    {% endif %}
     <main>
       {% block main %}{% endblock %}
     </main>
