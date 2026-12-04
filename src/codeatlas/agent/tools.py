@@ -37,6 +37,11 @@ DEFAULT_LIMIT = 10
 MAX_DEPTH = 3
 MAX_CALL_SITES = 5  # shown per caller
 TESTS_WITH_EVIDENCE = 2  # the rest are listed without, so more of them fit
+# Test files `impact` lists beside what a change reaches. Its rows used to carry every
+# piece of evidence and the signature, so 4,000 characters held four or five of them and
+# the tests never fitted: asked what would break if build_silver changed, the answer
+# named one test file of the 20 that call it (Dec 4).
+IMPACT_TEST_FILES = 15
 MAX_CODE_CHARS = 140
 SECTION_TEXT_CHARS = 800  # of a documentation section, per search hit
 _NOT_SYMBOLS = frozenset({NodeKind.MODULE, NodeKind.PACKAGE, NodeKind.EXTERNAL})
@@ -629,35 +634,52 @@ def impact(ctx: ToolContext, keys: list[str]) -> dict[str, Any]:
         other = ctx.store.nodes_by_key(target.key, ctx.snapshot_id)
         if not other:
             continue
-        rows = _evidence_rows(target.evidence)
         history = [e for e in target.evidence if e.signal == "cochange"]
         structure = [e for e in target.evidence if e.signal != "cochange"]
         # Each list carries its own evidence's confidence: history is correlation, so
-        # it must not lift a row in `affected`, and vice versa.
+        # it must not lift a row in `affected`, and vice versa. A row is brief: where it
+        # is, how sure, and the one path that explains it (`via`).
         if structure:
-            affected.append(_symbol(ctx, other[0], confidence=round(structure[0].score, 3),
-                                    evidence=rows))
+            affected.append(_brief(ctx, other[0], structure[0]))
         if history:
-            co_changed.append(_symbol(ctx, other[0], confidence=round(history[0].score, 3),
-                                      evidence=rows,
-                                      changed_with=history[0].path[0].key.split("::")[0]))
+            co_changed.append(_brief(ctx, other[0], history[0],
+                                     changed_with=history[0].path[0].key.split("::")[0]))
     affected.sort(key=lambda r: -r["confidence"])
     co_changed.sort(key=lambda r: -r["confidence"])
+    # The engine's cut-off, so the count is the one the Impact page shows.
+    from codeatlas.impact.models import ImpactConfig
+
+    cutoff = ImpactConfig().test_threshold
+    test_files = [{"path": t.path, "citation": ctx.citation(t.path, 1),
+                   "confidence": round(t.score, 3)} for t in result.test_files(cutoff)]
     out: dict[str, Any] = {
         "changed": [_symbol(ctx, n) for n in nodes],
         "problems": problems,
         "warnings": list(result.warnings),
         "version": "v1: graph, imports, co-change and test links; highest signal wins",
         "truncated": False,
+        "total_affected": len(affected),
+        "total_test_files": len(test_files),
+        "test_files": test_files[:IMPACT_TEST_FILES],
         "affected": affected,
         "co_changed_files": co_changed,
-        "total_affected": len(affected),
     }
-    # Cut the longer of the two lists first so neither disappears completely.
-    while len(json.dumps(out)) > MAX_RESULT_CHARS and (affected or co_changed):
-        (affected if len(affected) >= len(co_changed) else co_changed).pop()
+    if len(test_files) > IMPACT_TEST_FILES:
+        out["truncated"] = True
+    # Cut the longest list first so none disappears completely.
+    lists = (affected, co_changed, out["test_files"])
+    while len(json.dumps(out)) > MAX_RESULT_CHARS and any(lists):
+        max(lists, key=len).pop()
         out["truncated"] = True
     return out
+
+
+def _brief(ctx: ToolContext, node: Node, best: Any, **extra: object) -> dict[str, Any]:
+    """One row of `impact`: the node, its citation, how sure, and the path that explains it."""
+    return {"key": node.key, "kind": str(node.kind),
+            "citation": ctx.citation(node.path, node.span.start_line),
+            "confidence": round(best.score, 3), "signal": best.signal,
+            "via": _evidence_rows([best])[0]["path"], **extra}
 
 
 def select_tests(ctx: ToolContext, keys: list[str]) -> dict[str, Any]:

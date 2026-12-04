@@ -266,6 +266,29 @@ Known limits:
   conversation), and a restart of the app forgets the chat.
 - Three follow-ups, one run each: enough to choose, not to claim it always works.
 
+### Tested on seven questions with known answers (Dec 4)
+
+`eval/results/ask_20261204.md`: seven real questions on PitwallOS and click, each answer read
+against the code. What failed, and what was changed:
+
+- **`impact` hid the tests.** Each row carried every piece of evidence and the signature, so
+  4,000 characters held four or five rows; asked what would break if `build_silver` changed,
+  the answer named one test file of about 20. Rows are now brief (`key`, `citation`,
+  `confidence`, `signal`, `via`: the one path that explains it) and the result lists the
+  test files to run (`test_files`, the first 15, and `total_test_files`). After: 14
+  citations, and the test files are named.
+- **An answer listed seven calls with their lines in table columns and cited nothing,** so
+  nothing could be checked. The prompt now says every table row carries its citation (after:
+  11 citations), and an answer that has code in backticks but no citation, when the tools
+  gave places to cite, is asked for once more with citations (`CITE_PROMPT`); a rewrite that
+  still cites nothing is not used. Not yet seen firing in a live run.
+- **Not fixed: explaining a flow.** "How does the race replay work?" was answered from the
+  replay window's code, leaving out how the data is loaded, in five runs out of five. A
+  prompt rule to look up the callers first was ignored, and showing each symbol's callers in
+  `get_symbol_source` did not help either (both measured, both removed). The graph does hold
+  the flow (`main.py::main` calls `get_race_telemetry` and `run_arcade_replay`), so the
+  next step is to retrieve that outline before the model starts: a design decision.
+
 ### Worked example: the citation check
 
 Answer text: `create calls save (demo@3f2a9c1e5b7d:app/service.py:4) and also
