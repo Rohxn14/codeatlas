@@ -289,6 +289,27 @@ against the code. What failed, and what was changed:
   the flow (`main.py::main` calls `get_race_telemetry` and `run_arcade_replay`), so the
   next step is to retrieve that outline before the model starts: a design decision.
 
+### The flow outline: retrieval before the model (Dec 4)
+
+`agent/outline.py`. For a question about how something works ("how", "explain", "steps",
+"flow" ...), the flow around it is fetched from the graph before step 1, as the leads are,
+and sent under the question; the trajectory keeps it as `outline`.
+
+1. **Seeds**: the symbols the question names, else the top three code matches of a search by
+   meaning on the question's content words only (the whole question matched files, not code).
+2. **Up**: from each seed, the strongest code caller (confidence 0.5 or more, no tests) until
+   nothing calls it. A method nobody calls directly (`on_draw`, run by a framework) goes up
+   through whoever creates its class. The entry most seeds reach wins: the parts of a feature
+   meet where it starts.
+3. **Down**: what the entry calls, in the order of its lines, each cited at the call, with the
+   first sentence of its docstring.
+
+For the PitwallOS race replay this gives `on_draw`'s class <- `run_arcade_replay` <-
+`main.py::main`, and `main` calls `load_session`, `get_race_telemetry`,
+`example_lap_telemetry`, `get_circuit_rotation`, `run_arcade_replay`. Scored against those
+eight steps: before, 3 and 3 named; with the outline and summaries, 8, 4 and 7 (three runs).
+The model still explores after reading the outline (6 to 15 steps), and answers vary.
+
 ### Worked example: the citation check
 
 Answer text: `create calls save (demo@3f2a9c1e5b7d:app/service.py:4) and also
