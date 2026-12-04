@@ -55,9 +55,11 @@ dependencies = [
 [project.optional-dependencies]
 # The local web app (`codeatlas serve`). Optional, so a plain install stays small.
 web = [
-    # The server's two packages are pinned like the parsers (D-68): FastAPI 0.165.1, released
-    # on Dec 4, failed every web test in CI while the laptop's 0.163.1 passed.
+    # The web stack is pinned like the parsers (D-68), to the laptop's versions. On Dec 4 a
+    # new opentelemetry-api (1.46.0, which FastAPI uses for its telemetry) failed every web
+    # test in CI with a TypeError inside FastAPI, while the laptop's 1.45.2 passes.
     "fastapi==0.163.1",
+    "opentelemetry-api==1.45.2",
     "uvicorn==0.54.0",
     "jinja2>=3.1",
     # An answer's Markdown as HTML, with raw HTML off (D-61)
@@ -68,6 +70,7 @@ dev = [
     "ruff>=0.6",
     # The web extra again, because the tests exercise the app.
     "fastapi==0.163.1",
+    "opentelemetry-api==1.45.2",
     "uvicorn==0.54.0",
     "jinja2>=3.1",
     "markdown-it-py>=3",
