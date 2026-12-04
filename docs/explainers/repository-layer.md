@@ -319,6 +319,15 @@ agent `names` and `named_by`.
 a random sample of 60: all 40 at 1.0 and 0.8 name the file; 18 of 20 guesses do. The two wrong ones:
 `logfire/{VERSION}` in a User-Agent string, and a test that writes its own `package.json`.
 
-**Where.** Tests: `tests/repo/test_references.py` (nine), the arrow in `test_web_diagram.py`, and
+**Navigation pages give none (Dec 4, D-69).** Alamofire's generated docs: 332 HTML pages, each
+naming about 164 others in its sidebar, 53,018 edges, 84% of the repository's, true and empty.
+`navigation_pages` drops a page's links when it names more than 20 files, at least 80% of them
+named by 10 or more such lists, and it is itself named by 10 of them (a page of the site, not a
+README that lists the same pages). Measured on eleven repositories, only Alamofire changes:
+312 pages and 50,382 edges left out, counted under `repo_layer.references` in the report.
+PitwallOS's README (102 names), okhttp's `mkdocs.yml` and zod's `jsr.json` keep theirs. A plain
+cut at 20 names would have removed those too.
+
+**Where.** Tests: `tests/repo/test_references.py` (eleven), the arrow in `test_web_diagram.py`, and
 `get_imports` in `test_tools.py`. Not found: paths built in code (`os.path.join("images", x)`),
 names with spaces, and Windows paths.

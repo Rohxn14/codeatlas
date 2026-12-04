@@ -28,6 +28,8 @@ def summarize(
         "packages": _packages(nodes, edges),
         "tests": _tests(files, edges),
         "cochange": _cochange(edges, reports.get("cochange", {})),
+        # Navigation pages of generated docs give no REFERENCES; how many is said here.
+        "references": dict(reports.get("references", {})),
     }
 
 
