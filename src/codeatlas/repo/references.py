@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import posixpath
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +40,16 @@ MAX_FOLDER_FILES = 20  # naming a larger folder says nothing about one file in i
 PATH_CONFIDENCE = 1.0
 NAME_CONFIDENCE = 0.8
 GUESS_CONFIDENCE = 0.3
+# A page of a generated documentation site repeats the site's navigation: Alamofire's 332
+# HTML pages each name about 164 others, 53,018 edges that are true and say nothing (Dec 4).
+# A README that lists files is a list too, but no other page repeats it, so only lists that
+# many others repeat are dropped: a page naming more than LIST_SIZE files, at least
+# SHARED_SHARE of which are named by NAV_PAGES or more other such pages, and which is itself
+# named by NAV_PAGES of them (a page of the site, not a README). A plain cut at 20
+# would have removed PitwallOS's README (102 names) and okhttp's mkdocs.yml.
+LIST_SIZE = 20
+NAV_PAGES = 10
+SHARED_SHARE = 0.8
 # A path or a file name: parts joined by `/`, perhaps ending in one.
 _TOKEN = re.compile(r"[\w.@+-]+(?:/[\w.@+-]+)*/?")
 
@@ -62,7 +72,7 @@ class ReferenceAnalyzer:
     ) -> tuple[list[Node], list[Edge]]:
         lookup = _Lookup(files)
         text_tier = {f.path for f in files if f.tier is Tier.TEXT}
-        edges: list[Edge] = []
+        found_in: dict[str, dict[str, _Found]] = {}
         for record in files:
             text = _readable(root, record)
             if text is None:
@@ -74,13 +84,41 @@ class ReferenceAnalyzer:
                 known = best.get(found.path)
                 if known is None or found.confidence > known.confidence:
                     best[found.path] = found
-            src = make_node_id(snapshot_id, make_key(record.path, ""))
+            found_in[record.path] = best
+        navigation = navigation_pages({p: set(b) for p, b in found_in.items()})
+        self.report = {"navigation_pages": len(navigation),
+                       "edges_left_out": sum(len(found_in[p]) for p in navigation),
+                       "examples": sorted(navigation)[:5]}
+        edges: list[Edge] = []
+        for path, best in found_in.items():
+            if path in navigation:
+                continue
+            src = make_node_id(snapshot_id, make_key(path, ""))
             edges += [
                 Edge(src, make_node_id(snapshot_id, make_key(f.path, "")), EdgeKind.REFERENCES,
                      f.confidence, f.resolution, f.line)
                 for f in sorted(best.values(), key=lambda f: f.path)
             ]
         return [], edges
+
+    report: dict[str, object] = {}
+
+
+def navigation_pages(named: dict[str, set[str]]) -> set[str]:
+    """The files whose names are a navigation that many other pages repeat.
+
+    `named` maps a file to the files its text names. See LIST_SIZE above.
+    """
+    lists = {p: t for p, t in named.items() if len(t) > LIST_SIZE}
+    if len(lists) <= NAV_PAGES:
+        return set()
+    named_by = Counter(target for targets in lists.values() for target in targets)
+    # A page of the site is itself named by the others' navigation; a README that lists the
+    # same pages is not, and keeps its links. `- 1`: a page is among the lists naming its
+    # own targets.
+    return {p for p, targets in lists.items()
+            if named_by[p] >= NAV_PAGES
+            and sum(named_by[t] - 1 >= NAV_PAGES for t in targets) >= SHARED_SHARE * len(targets)}
 
 
 def _readable(root: Path, record: FileRecord) -> str | None:

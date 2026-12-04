@@ -96,3 +96,26 @@ def test_addresses_and_sentences_name_nothing(tmp_path: Path) -> None:
     files = {"a.md": "https://github.com/x/y/blob/main/b.md e.g. v1.2 and/or etc. 3.14",
              "docs/b.md": "x"}
     assert named(tmp_path, files) == []
+
+
+def test_pages_that_repeat_one_navigation_name_nothing_and_are_counted(tmp_path: Path) -> None:
+    """A generated docs site: every page lists the same pages. Its edges are true and empty."""
+    pages = [f"docs/p{n}.html" for n in range(30)]
+    nav = "\n".join(pages)
+    files: dict[str, str | bytes] = {p: f"<nav>{nav}</nav>" for p in pages}
+    # A README listing the same pages: part of no site, so it keeps its links.
+    files["README.md"] = "\n".join(f"see docs/p{n}.html" for n in range(25))
+    found = named(tmp_path, files)
+    assert {src for src, *_ in found} == {"README.md"}  # the README keeps its 25 links
+    analyzer = ReferenceAnalyzer()
+    records = [FileRecord(p, "text", Tier.TEXT, "x", 1) for p in files]
+    analyzer.analyze(tmp_path, records, SID)
+    assert analyzer.report["navigation_pages"] == 30
+    assert analyzer.report["edges_left_out"] == 30 * 29
+
+
+def test_a_few_long_lists_are_kept() -> None:
+    from codeatlas.repo.references import navigation_pages
+
+    targets = {f"f{n}" for n in range(40)}
+    assert navigation_pages({f"list{n}": set(targets) for n in range(5)}) == set()  # 5 < 10
