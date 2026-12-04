@@ -187,3 +187,14 @@ def test_files_in_test_folders_are_test_files() -> None:
     assert is_test_file("packages/a/tests/util.ts") and is_test_file("spec/x.js")
     assert is_test_file("src/user.test.ts") and is_test_file("src/__tests__/a.js")
     assert not is_test_file("src/testing.ts") and not is_test_file("src/contest/a.ts")
+
+
+def test_a_test_with_an_empty_name_is_named_by_its_line() -> None:
+    """Before, `test("")` got its file's key and was dropped as a duplicate (D-70)."""
+    from codeatlas.indexer.languages.typescript.adapter import TypeScriptAdapter
+
+    source = b'test("", () => {});\ndescribe(" ", () => {\n  it("works", () => {});\n});\n'
+    result = TypeScriptAdapter().parse("a.test.ts", source, "s@1")
+    assert [n.qualname for n in result.nodes[1:]] == [
+        "(unnamed test at line 1)", "(unnamed suite at line 2) > works"]
+    assert len({n.key for n in result.nodes}) == len(result.nodes)  # none takes the file's key

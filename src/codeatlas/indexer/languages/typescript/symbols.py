@@ -372,6 +372,10 @@ class _Walker:
         title = syntax.literal_string(args[0], self.source) if args else None
         if title is None:
             return context
+        if not title.strip():
+            # `test("", ...)` would get its file's key (`path::`) and be dropped as a
+            # duplicate (zod, Dec 4). Its line names it instead (D-70).
+            title = f"(unnamed {role} at line {syntax.span(node).start_line})"
         if role == "suite":
             return _Context(context.parent, (*context.suites, title))
         local_name = _TEST_SEPARATOR.join((*context.suites, title))
