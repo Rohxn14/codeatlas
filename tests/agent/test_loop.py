@@ -327,3 +327,44 @@ def test_every_shape_of_citation_in_an_answer_is_checked(store):
         "app/repo.py::save": (2, True, ""),  # the one symbol of the file ending in .save
         "app/service.py::missing": (0, False, "no such symbol"),
     }
+
+
+# An answer about code that cites nothing is written once more, with citations (Dec 4).
+
+
+def test_an_uncited_answer_about_code_is_rewritten_with_the_citations_it_was_given(store, tmp_path):
+    from codeatlas.agent.loop import CITE_PROMPT
+
+    client, provider = make_client(
+        reply(calls=[ToolCall("1", "find_callers", {"key": "app/repo.py::Repo.save"})]),
+        reply("`create` in app/service.py calls it, at line 4."),
+        reply(f"`create` calls it ({SNAP}:app/service.py:4)."),
+    )
+    answer = ask("Who calls Repo.save?", store, SNAP, client, data_dir=tmp_path)
+    assert provider.requests[2][-1].content == CITE_PROMPT
+    assert answer.text == f"`create` calls it ({SNAP}:app/service.py:4)."
+    assert [c.valid for c in answer.citations] == [True] and answer.steps == 3
+    last = json.loads(answer.trajectory_path.read_text(encoding="utf-8").splitlines()[-1])
+    assert last["rewrite"] == "no citations" and last["used"] is True
+
+
+def test_a_rewrite_that_still_cites_nothing_is_not_used(store, tmp_path):
+    client, _ = make_client(
+        reply(calls=[ToolCall("1", "find_callers", {"key": "app/repo.py::Repo.save"})]),
+        reply("`create` calls it."),
+        reply("`create` calls it, I am sure."),
+    )
+    answer = ask("Who calls Repo.save?", store, SNAP, client, data_dir=tmp_path)
+    assert answer.text == "`create` calls it." and answer.citations == []
+
+
+def test_an_answer_in_plain_words_or_without_tool_results_is_not_rewritten(store, tmp_path):
+    client, provider = make_client(
+        reply(calls=[ToolCall("1", "find_callers", {"key": "app/repo.py::Repo.save"})]),
+        reply("Nothing else calls it."),
+    )
+    ask("Who calls Repo.save?", store, SNAP, client, data_dir=tmp_path)
+    assert len(provider.requests) == 2  # no code in backticks: nothing to rewrite
+    client, provider = make_client(reply("`save` is a method."))
+    ask("What is save?", store, SNAP, client, data_dir=tmp_path)
+    assert len(provider.requests) == 1  # no tool gave a citation to use

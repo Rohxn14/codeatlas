@@ -68,6 +68,16 @@ REPEATS_PROMPT = (
     "You keep asking for results you already have. Answer now with what you know, without "
     "calling tools, and say what you could not confirm."
 )
+# An answer that cites nothing cannot be checked. On Dec 4 one listed all seven calls of a
+# function with their files and lines in table columns, and the page could only say that
+# nothing was checked. When such an answer talks about code (it has code in backticks)
+# and the tools did give places to cite, the model is asked once to
+# write the answer again with them; a rewrite that still cites nothing is not used.
+CITE_PROMPT = (
+    "Your answer has no citation, so none of it can be checked. Write the same answer "
+    "again, citing each place as repo@sha:path:line copied from the `citation` fields of "
+    "the tool results above. Do not call tools."
+)
 REPEATS_NOTE = ("(Stopped early: the model kept asking for results it already had, so it was "
                 "asked to answer with what it had found.)")
 
@@ -228,6 +238,10 @@ def ask(
     try:
         _run(messages, tools, client, max_steps, answer, log, on_step or _no_step, first)
         answer.citations = check_citations(answer.text, tools)
+        if not answer.citations and "`" in answer.text and _cited_anything(messages):
+            _cite_again(messages, client, answer, log, tools)
+            if on_step is not None and log[-1].get("rewrite"):
+                on_step(log[-1])
         answer.quotes = check_quotes(answer.text, answer.citations, tools,
                                      citation_pattern(snapshot_id))
         if log:
@@ -246,6 +260,27 @@ def _lead_record(lead: dict[str, Any]) -> dict[str, Any]:
     if lead.get("earlier"):
         record["earlier"] = True
     return record
+
+
+def _cited_anything(messages: list[Message]) -> bool:
+    """True when a tool result gave at least one place the answer could have cited."""
+    return any(m.role == "tool" and '"citation"' in (m.content or "") for m in messages)
+
+
+def _cite_again(messages: list[Message], client: LLMClient, answer: Answer,
+                log: list[dict[str, Any]], tools: ToolSet) -> None:
+    """Ask once for the same answer with citations; keep it only if it now cites something."""
+    messages.append(Message("user", CITE_PROMPT))
+    response, seconds = _timed_chat(client, _for_model(messages), None)
+    answer.steps += 1
+    answer.input_tokens += response.input_tokens
+    answer.output_tokens += response.output_tokens
+    record = _step_record(answer.steps, response, seconds)
+    rewritten = check_citations(response.text, tools)
+    record.update({"final": True, "rewrite": "no citations", "used": bool(rewritten)})
+    log.append(record)
+    if rewritten:
+        answer.text, answer.citations = response.text, rewritten
 
 
 def _no_step(record: dict[str, Any]) -> None:

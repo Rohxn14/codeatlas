@@ -192,7 +192,13 @@ def test_impact(tools):
     assert [(r["key"], r["confidence"]) for r in out["affected"]] == [
         ("app/repo.py::Repo", 0.8), ("app/service.py::", 0.4), ("app/service.py::create", 0.4),
         ("app/service.py::rename", 0.32), ("tests/test_service.py::test_create", 0.288)]
-    assert {e["signal"] for e in out["affected"][2]["evidence"]} == {"graph"}
+    # A row is brief: how sure, which signal, and the one path that explains it.
+    assert out["affected"][2]["signal"] == "graph"
+    assert out["affected"][2]["via"].startswith("app/repo.py::Repo.save <-")
+    assert "signature" not in out["affected"][0]
+    # The tests to run are listed with the rest, so a cut list cannot hide them.
+    assert [t["path"] for t in out["test_files"]] == ["tests/test_service.py"]
+    assert out["total_test_files"] == 1
     assert keys(out["co_changed_files"]) == ["app/service.py::"]
     assert out["co_changed_files"][0]["changed_with"] == "app/repo.py"
 
@@ -403,3 +409,4 @@ def test_a_direct_caller_comes_with_the_place_and_the_code_of_the_call(store, so
         {"citation": f"{SNAP}:app/service.py:4", "code": "return Repo().save(user)"}]
     assert far["hops"] == 2 and "calls_at" not in far
     assert [r["hops"] for r in out["results"]] == sorted(r["hops"] for r in out["results"])
+

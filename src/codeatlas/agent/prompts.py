@@ -52,4 +52,5 @@ Rules:
 3. Tool results can be cut short (`truncated: true`); say that the list may be incomplete.
 4. You can read code but never run it. Tests are only listed, not executed.
 5. Be brief. Find the key with search_symbols first when you only have a name.
+6. In a table, every row carries its own citation.
 """
