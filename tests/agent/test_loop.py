@@ -368,3 +368,22 @@ def test_an_answer_in_plain_words_or_without_tool_results_is_not_rewritten(store
     client, provider = make_client(reply("`save` is a method."))
     ask("What is save?", store, SNAP, client, data_dir=tmp_path)
     assert len(provider.requests) == 1  # no tool gave a citation to use
+
+
+def test_a_rewrite_that_cites_only_places_that_do_not_exist_is_not_used(store, tmp_path):
+    client, _ = make_client(
+        reply(calls=[ToolCall("1", "find_callers", {"key": "app/repo.py::Repo.save"})]),
+        reply("`create` calls it."),
+        reply(f"`create` calls it ({SNAP}:app/nowhere.py:4)."),
+    )
+    answer = ask("Who calls Repo.save?", store, SNAP, client, data_dir=tmp_path)
+    assert answer.text == "`create` calls it." and answer.citations == []
+
+
+def test_an_answer_stopped_at_the_step_limit_is_not_rewritten(store, tmp_path):
+    client, provider = make_client(
+        reply(calls=[ToolCall("1", "find_callers", {"key": "app/repo.py::Repo.save"})]),
+        reply("`create` calls it."),
+    )
+    answer = ask("Who calls Repo.save?", store, SNAP, client, data_dir=tmp_path, max_steps=1)
+    assert answer.limit_hit and len(provider.requests) == 2  # no third request for a rewrite

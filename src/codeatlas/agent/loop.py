@@ -238,7 +238,9 @@ def ask(
     try:
         _run(messages, tools, client, max_steps, answer, log, on_step or _no_step, first)
         answer.citations = check_citations(answer.text, tools)
-        if not answer.citations and "`" in answer.text and _cited_anything(messages):
+        stopped_early = answer.limit_hit or bool(log and log[-1].get("stopped"))
+        if (not answer.citations and "`" in answer.text and not stopped_early
+                and _cited_anything(messages)):
             _cite_again(messages, client, answer, log, tools)
             if on_step is not None and log[-1].get("rewrite"):
                 on_step(log[-1])
@@ -269,7 +271,11 @@ def _cited_anything(messages: list[Message]) -> bool:
 
 def _cite_again(messages: list[Message], client: LLMClient, answer: Answer,
                 log: list[dict[str, Any]], tools: ToolSet) -> None:
-    """Ask once for the same answer with citations; keep it only if it now cites something."""
+    """Ask once for the same answer with citations; keep it only if it now cites a real place.
+
+    A rewrite that cites only places that do not exist would replace an answer that was
+    right, so at least one citation must check out.
+    """
     messages.append(Message("user", CITE_PROMPT))
     response, seconds = _timed_chat(client, _for_model(messages), None)
     answer.steps += 1
@@ -277,9 +283,10 @@ def _cite_again(messages: list[Message], client: LLMClient, answer: Answer,
     answer.output_tokens += response.output_tokens
     record = _step_record(answer.steps, response, seconds)
     rewritten = check_citations(response.text, tools)
-    record.update({"final": True, "rewrite": "no citations", "used": bool(rewritten)})
+    used = any(c.valid for c in rewritten)
+    record.update({"final": True, "rewrite": "no citations", "used": used})
     log.append(record)
-    if rewritten:
+    if used:
         answer.text, answer.citations = response.text, rewritten
 
 

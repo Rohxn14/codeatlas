@@ -196,9 +196,12 @@ def test_impact(tools):
     assert out["affected"][2]["signal"] == "graph"
     assert out["affected"][2]["via"].startswith("app/repo.py::Repo.save <-")
     assert "signature" not in out["affected"][0]
-    # The tests to run are listed with the rest, so a cut list cannot hide them.
-    assert [t["path"] for t in out["test_files"]] == ["tests/test_service.py"]
-    assert out["total_test_files"] == 1
+    # The tests to run are listed with the rest, so a cut list cannot hide them, at the
+    # engine's cut-off (0.3), as the Impact page counts them: test_create is 0.288 here.
+    assert out["test_files"] == [] and out["total_test_files"] == 0
+    near = tools.call("impact", {"keys": ["app/service.py::create"]})
+    assert [(t["path"], t["confidence"]) for t in near["test_files"]] == [
+        ("tests/test_service.py", 0.72)]
     assert keys(out["co_changed_files"]) == ["app/service.py::"]
     assert out["co_changed_files"][0]["changed_with"] == "app/repo.py"
 

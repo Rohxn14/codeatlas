@@ -646,8 +646,12 @@ def impact(ctx: ToolContext, keys: list[str]) -> dict[str, Any]:
                                      changed_with=history[0].path[0].key.split("::")[0]))
     affected.sort(key=lambda r: -r["confidence"])
     co_changed.sort(key=lambda r: -r["confidence"])
+    # The engine's cut-off, so the count is the one the Impact page shows.
+    from codeatlas.impact.models import ImpactConfig
+
+    cutoff = ImpactConfig().test_threshold
     test_files = [{"path": t.path, "citation": ctx.citation(t.path, 1),
-                   "confidence": round(t.score, 3)} for t in result.test_files()]
+                   "confidence": round(t.score, 3)} for t in result.test_files(cutoff)]
     out: dict[str, Any] = {
         "changed": [_symbol(ctx, n) for n in nodes],
         "problems": problems,
