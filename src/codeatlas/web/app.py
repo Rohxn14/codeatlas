@@ -64,6 +64,7 @@ from codeatlas.web.jobs import Job, Jobs, TooManyJobs
 from codeatlas.web.markdown import render_answer
 from codeatlas.web.overview import build_overview
 from codeatlas.web.pages import MAX_DOC_HITS, MAX_HITS, file_page, search, symbol_page
+from codeatlas.web.searching import QueryEmbedder, code_first, find
 from codeatlas.web.source import MAX_LINES, checkout_root, read_indexed
 
 _HERE = Path(__file__).parent
@@ -169,6 +170,7 @@ def create_app(
     hosts: Sequence[str] | None = None,
     llm: Callable[[], Any] | None = None,
     embedder: Callable[[], Any] | None = None,
+    query_embedder: Callable[[], Any] | None = None,
 ) -> FastAPI:
     """The app for one database. Each request opens its own connection (see `open_store`).
 
@@ -178,6 +180,8 @@ def create_app(
     configuration and the environment's keys (tests pass a scripted one).
     `embedder` makes the embedding model an index job builds vectors with; None means
     no vectors (tests), and `codeatlas serve` passes the configured model.
+    `query_embedder` makes the model the search box embeds a question with, once, on the
+    first search; None means the box matches words only.
     `hosts` are the names the app may be reached by; a request for any other name is
     refused, which stops another website from reaching the app through a DNS name
     that points at this machine. None means no check (tests).
@@ -271,6 +275,7 @@ def create_app(
                 raise RuntimeError(f"the language model could not be reached: {exc}") from exc
 
     questions = Questions(run_question)
+    searcher = QueryEmbedder(query_embedder) if query_embedder is not None else None
 
     def keys_missing() -> bool:
         """True when no question could reach a model. Never reads a key's value."""
@@ -449,12 +454,14 @@ def create_app(
     def search_view(request: Request, slug: str, q: str = "") -> Any:
         """Symbols and files by name, docstring or path; documentation sections apart."""
         loaded = get_loaded(slug)
-        sid = loaded.snapshot.id
+        if not q.strip():
+            return page(request, "search.html", loaded, "search", q=q, hits=[], docs=[],
+                        by_meaning=False)
         with open_store() as store:
-            ranked = [node for node, _ in store.search_text(sid, q, k=MAX_HITS)]
-            docs = [node for node, _ in store.search_text(sid, q, k=MAX_DOC_HITS, docs=True)]
-        hits = search(loaded, ranked, q) if q.strip() else []
-        return page(request, "search.html", loaded, "search", q=q, hits=hits, docs=docs)
+            found = find(store, loaded.snapshot.id, q, searcher, MAX_HITS, MAX_DOC_HITS)
+        hits = code_first(search(loaded, found.code, q), q)
+        return page(request, "search.html", loaded, "search", q=q, hits=hits,
+                    docs=found.docs, by_meaning=found.by_meaning)
 
     def impact_response(request: Request, loaded: Loaded, chosen: ChangeSet | None,
                         error: str = "") -> Any:
