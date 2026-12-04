@@ -221,3 +221,9 @@ def test_a_changed_file_that_git_cannot_give_back_is_shown_with_a_notice(
     page = client.get(f"{base}/file", params={"path": "lib/util.py"})
     assert page.status_code == 200 and "not in the checkout" in page.text
     assert "apply_gate" in page.text  # the outline comes from the map, not the disk
+
+
+def test_the_search_page_has_one_search_box(http: tuple[TestClient, str]) -> None:
+    client, base = http
+    assert client.get(f"{base}/search", params={"q": "helper"}).text.count('role="search"') == 1
+    assert client.get(f"{base}/").text.count('role="search"') == 1  # the bar's, elsewhere
