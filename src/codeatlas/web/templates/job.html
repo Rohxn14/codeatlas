@@ -10,6 +10,13 @@
   This page reloads by itself.</p>
 {% elif job.state == "running" %}
 <p class="meta">Running for {{ "%.0f" | format(job.seconds) }} s. This page reloads by itself every two seconds.</p>
+{% if job.map_id %}
+<div class="callout ready">
+  <p><strong>The map is ready.</strong> You can open it now. Search by meaning is still being
+    prepared below; Ask works best once it has finished.</p>
+  <p><a class="button" href="/s/{{ job.map_id | slug }}/">Open the map</a></p>
+</div>
+{% endif %}
 {% elif job.state == "failed" %}
 <p class="notice"><strong>This could not be indexed.</strong> {{ job.error }}</p>
 {% else %}
