@@ -25,6 +25,8 @@ class Config:
     max_seconds: float = 3_600.0
     max_history_commits: int = 2_000
     data_dir: str = ".codeatlas"
+    # Edges of snapshots the web app keeps in memory, about 1.2 KB each (D-65).
+    web_cache_edges: int = 300_000
 
     @property
     def repos_dir(self) -> Path:
@@ -39,6 +41,7 @@ _TOML_KEYS: dict[str, tuple[str, str]] = {
     "max_seconds": ("limits", "max_seconds"),
     "max_history_commits": ("history", "max_history_commits"),
     "data_dir": ("paths", "data_dir"),
+    "web_cache_edges": ("web", "cache_edges"),
 }
 
 

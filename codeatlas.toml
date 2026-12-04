@@ -14,3 +14,9 @@ max_history_commits = 2000 # commits read for co-change analysis (repository lay
 
 [paths]
 data_dir = ".codeatlas"    # clones, indexes and caches
+
+[web]
+# Edges of snapshots `codeatlas serve` keeps in memory, about 1.2 KB each, so 300,000 is
+# about 360 MB. Past it, the snapshot used least recently is dropped and read again on
+# its next visit. One snapshot larger than this is still served, alone.
+cache_edges = 300000

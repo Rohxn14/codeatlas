@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -45,6 +44,7 @@ from codeatlas.web.asks import (
     chat_message,
     step_rows,
 )
+from codeatlas.web.cache import SnapshotCache
 from codeatlas.web.changes import (
     MAX_DIFF_BYTES,
     ChangeError,
@@ -201,15 +201,23 @@ def create_app(
     templates.env.auto_reload = False
     for name in templates.env.list_templates():
         templates.env.get_template(name)
-    # Snapshots already read, by slug. A snapshot only changes when it is indexed again or
-    # removed; both happen through this app and take it out of the cache (`forget`). An
-    # index run from the command line while the server is up still needs a restart.
-    cache: dict[str, Loaded] = {}
-    cache_lock = threading.Lock()
+    def read_snapshot(slug: str) -> Loaded:
+        """One snapshot read from the store; the cache below calls it on a first visit."""
+        with open_store() as store:
+            snapshot = find_snapshot(store, slug)
+            if snapshot is None:
+                raise HTTPException(404, f"no snapshot {slug!r} in {db_path}")
+            saved = load_report(config, snapshot.id)
+            return load_snapshot(store, snapshot, saved.to_dict() if saved else None)
+
+    # Snapshots already read, by slug, within a budget of edges (D-65). A snapshot only
+    # changes when it is indexed again or removed; both happen through this app and take
+    # it out of the cache (`forget`). An index run from the command line while the server
+    # is up still needs a restart.
+    cache: SnapshotCache[Loaded] = SnapshotCache(read_snapshot, config.web_cache_edges)
 
     def forget(snapshot_id: str) -> None:
-        with cache_lock:
-            cache.pop(snapshot_slug(snapshot_id), None)
+        cache.forget(snapshot_slug(snapshot_id))
 
     def run_index(source: str, force: bool, progress: Callable[[str, str], None]) -> dict:
         """One index job. `reused` says the commit was already stored and nothing ran."""
@@ -274,19 +282,8 @@ def create_app(
         return GraphStore(db_path)
 
     def get_loaded(slug: str) -> Loaded:
-        """The snapshot a page is about, read on first use. The lock stops two requests
-        arriving together from both reading the same snapshot."""
-        with cache_lock:
-            if slug not in cache:
-                with open_store() as store:
-                    snapshot = find_snapshot(store, slug)
-                    if snapshot is None:
-                        raise HTTPException(404, f"no snapshot {slug!r} in {db_path}")
-                    saved = load_report(config, snapshot.id)
-                    cache[slug] = load_snapshot(
-                        store, snapshot, saved.to_dict() if saved else None
-                    )
-            return cache[slug]
+        """The snapshot a page is about, read on first use (`SnapshotCache.get`)."""
+        return cache.get(slug)
 
     def page(request: Request, name: str, loaded: Loaded, tab: str, **values: Any) -> Any:
         return templates.TemplateResponse(
@@ -461,6 +458,7 @@ def create_app(
             with open_store() as store:
                 if loaded.graph is None:
                     loaded.graph = store.graph(loaded.snapshot.id, LOAD_KINDS)
+                    cache.trim()  # the graph made this snapshot heavier
                 engine = ImpactEngine(store, loaded.snapshot.id, graph=loaded.graph)
                 result = engine.impact(chosen.changes)
                 tests = all_test_files(engine)
